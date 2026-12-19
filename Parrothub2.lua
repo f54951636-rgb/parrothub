@@ -1,8 +1,9 @@
 --[[
-    PARROTHUB v4.4
+    PARROTHUB v4.5
     Box ESP, Health Bars, Names, Skeleton, Distance, Tracers
     Custom colors + Rainbow mode
     Sticky aim assist
+    RightControl menu toggle
 
     Place in StarterPlayer > StarterPlayerScripts
     Use a LocalScript.
@@ -13,15 +14,21 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
+local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Cleanup previous version
-local oldGui = PlayerGui:FindFirstChild("ParrotHub")
-if oldGui then
-    oldGui:Destroy()
+-- Cleanup previous version (it may live in CoreGui or PlayerGui).
+local function destroyOldGui(container)
+    local old = container and container:FindFirstChild("ParrotHub")
+    if old then
+        old:Destroy()
+    end
 end
+
+pcall(destroyOldGui, PlayerGui)
+pcall(destroyOldGui, CoreGui)
 
 --==================================================
 -- COLORS
@@ -46,6 +53,11 @@ local ColorPresets = {
 --==================================================
 -- CONFIGURATION
 --==================================================
+
+local MenuConfig = {
+    ToggleKey = Enum.KeyCode.RightControl,
+    Visible = true
+}
 
 local Config = {
     Enabled = true,
@@ -145,7 +157,19 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "ParrotHub"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.Parent = PlayerGui
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 2147483647 -- draw over the Roblox topbar / other GUIs
+
+-- Prefer CoreGui so the window sits above the Roblox menu; fall back to PlayerGui.
+do
+    local ok = pcall(function()
+        gui.Parent = CoreGui
+    end)
+
+    if not ok or gui.Parent ~= CoreGui then
+        gui.Parent = PlayerGui
+    end
+end
 
 -- ESP overlay
 local overlay = Instance.new("Frame")
@@ -154,6 +178,7 @@ overlay.Size = UDim2.fromScale(1, 1)
 overlay.BackgroundTransparency = 1
 overlay.BorderSizePixel = 0
 overlay.ClipsDescendants = false
+overlay.ZIndex = 2
 overlay.Parent = gui
 
 -- Triggerbot FOV indicator (visual only; target checks are performed separately).
@@ -205,6 +230,7 @@ main.Size = UDim2.fromOffset(550, 390)
 main.Position = UDim2.new(0.5, -275, 0.5, -195)
 main.BackgroundColor3 = Background
 main.BorderSizePixel = 0
+main.ZIndex = 10
 main.Parent = gui
 
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
@@ -219,6 +245,7 @@ local top = Instance.new("Frame")
 top.Size = UDim2.new(1, 0, 0, 48)
 top.BackgroundColor3 = Panel
 top.BorderSizePixel = 0
+top.ZIndex = 11
 top.Parent = main
 
 Instance.new("UICorner", top).CornerRadius = UDim.new(0, 12)
@@ -232,6 +259,7 @@ title.TextColor3 = Blue
 title.Font = Enum.Font.GothamBold
 title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 12
 title.Parent = top
 
 local close = Instance.new("TextButton")
@@ -242,9 +270,16 @@ close.Text = "X"
 close.TextColor3 = TextColor
 close.Font = Enum.Font.GothamBold
 close.TextSize = 14
+close.ZIndex = 12
 close.Parent = top
 
 Instance.new("UICorner", close).CornerRadius = UDim.new(0, 7)
+
+-- Show / hide the window with the toggle key.
+local function setMenuVisible(visible)
+    MenuConfig.Visible = visible
+    main.Visible = visible
+end
 
 -- Dragging
 local dragging = false
@@ -287,6 +322,7 @@ sidebar.Size = UDim2.new(0, 145, 1, -60)
 sidebar.Position = UDim2.fromOffset(10, 55)
 sidebar.BackgroundColor3 = Panel
 sidebar.BorderSizePixel = 0
+sidebar.ZIndex = 11
 sidebar.Parent = main
 
 Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 9)
@@ -305,6 +341,7 @@ local content = Instance.new("Frame")
 content.Size = UDim2.new(1, -175, 1, -65)
 content.Position = UDim2.fromOffset(165, 55)
 content.BackgroundTransparency = 1
+content.ZIndex = 11
 content.Parent = main
 
 local pages = {}
@@ -320,6 +357,7 @@ local function createPage(name)
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     page.CanvasSize = UDim2.new()
     page.Visible = false
+    page.ZIndex = 12
     page.Parent = content
 
     local layout = Instance.new("UIListLayout")
@@ -345,6 +383,7 @@ local function createTab(name, icon)
     button.TextColor3 = TextColor
     button.Font = Enum.Font.GothamMedium
     button.TextSize = 13
+    button.ZIndex = 12
     button.Parent = sidebar
 
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
@@ -363,6 +402,7 @@ local function createLabel(page, text)
     label.Font = Enum.Font.GothamBold
     label.TextSize = 15
     label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 13
     label.Parent = page
     return label
 end
@@ -375,6 +415,7 @@ local function createButton(page, text, callback)
     button.TextColor3 = TextColor
     button.Font = Enum.Font.GothamMedium
     button.TextSize = 12
+    button.ZIndex = 13
     button.Parent = page
 
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
@@ -427,6 +468,7 @@ local function createSlider(page, labelText, minimum, maximum, step, getter, set
     row.Name = "Slider_" .. labelText:gsub("%W", "")
     row.Size = UDim2.new(1, -10, 0, 62)
     row.BackgroundTransparency = 1
+    row.ZIndex = 13
     row.Parent = page
 
     local valueLabel = Instance.new("TextLabel")
@@ -437,6 +479,7 @@ local function createSlider(page, labelText, minimum, maximum, step, getter, set
     valueLabel.Font = Enum.Font.GothamMedium
     valueLabel.TextSize = 12
     valueLabel.TextXAlignment = Enum.TextXAlignment.Left
+    valueLabel.ZIndex = 14
     valueLabel.Parent = row
 
     local track = Instance.new("Frame")
@@ -445,6 +488,7 @@ local function createSlider(page, labelText, minimum, maximum, step, getter, set
     track.Position = UDim2.fromOffset(2, 39)
     track.BackgroundColor3 = Color3.fromRGB(43, 58, 78)
     track.BorderSizePixel = 0
+    track.ZIndex = 14
     track.Parent = row
     Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
@@ -453,6 +497,7 @@ local function createSlider(page, labelText, minimum, maximum, step, getter, set
     fill.Size = UDim2.fromScale(0, 1)
     fill.BackgroundColor3 = Blue
     fill.BorderSizePixel = 0
+    fill.ZIndex = 14
     fill.Parent = track
     Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
@@ -463,7 +508,7 @@ local function createSlider(page, labelText, minimum, maximum, step, getter, set
     knob.Position = UDim2.new(0, 0, 0.5, 0)
     knob.BackgroundColor3 = Color3.fromRGB(235, 245, 255)
     knob.BorderSizePixel = 0
-    knob.ZIndex = 2
+    knob.ZIndex = 15
     knob.Parent = track
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
     local knobStroke = Instance.new("UIStroke")
@@ -1020,7 +1065,6 @@ end)
 local triggerbotPage = createPage("Triggerbot")
 local triggerEnabledButton
 local waitingForTriggerKey = false
-local waitingForActivationKey = false
 
 local function setTriggerbotEnabled(enabled)
     TriggerbotConfig.Enabled = enabled
@@ -1123,7 +1167,6 @@ end)
 createLabel(triggerbotPage, "KEYBINDS")
 local triggerKeyButton = createButton(triggerbotPage, "Toggle key: " .. TriggerbotConfig.ToggleKey.Name, function()
     waitingForTriggerKey = true
-    waitingForActivationKey = false
     triggerKeyButton.Text = "Press a keyboard key..."
     triggerKeyButton.TextColor3 = Blue
 end)
@@ -1749,6 +1792,8 @@ end)
 --==================================================
 
 local settings = createPage("Settings")
+local waitingForMenuKey = false
+local menuKeyButton
 
 createLabel(settings, "INTERFACE SETTINGS")
 
@@ -1756,6 +1801,36 @@ createLabel(settings, "BLUE THEME ACTIVE")
 
 createToggle(settings, "Extra window border", false, function(enabled)
     mainStroke.Thickness = enabled and 3 or 1.5
+end)
+
+createLabel(settings, "MENU TOGGLE")
+
+menuKeyButton = createButton(settings, "Menu toggle key: " .. MenuConfig.ToggleKey.Name, function()
+    waitingForMenuKey = true
+    menuKeyButton.Text = "Press a keyboard key..."
+    menuKeyButton.TextColor3 = Blue
+end)
+
+createLabel(settings, "The toggle key shows and hides this window. ESP stays visible while it is hidden.")
+
+local menuInputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if waitingForMenuKey then
+        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+            MenuConfig.ToggleKey = input.KeyCode
+            waitingForMenuKey = false
+            menuKeyButton.Text = "Menu toggle key: " .. input.KeyCode.Name
+            menuKeyButton.TextColor3 = TextColor
+        end
+        return
+    end
+
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then
+        return
+    end
+
+    if not gameProcessed and input.KeyCode == MenuConfig.ToggleKey then
+        setMenuVisible(not MenuConfig.Visible)
+    end
 end)
 
 --==================================================
@@ -1767,7 +1842,7 @@ local info = createPage("Info")
 createLabel(info, "PARROTHUB INFORMATION")
 
 createButton(info, "Print version", function()
-    print("ParrotHub v4.4")
+    print("ParrotHub v4.5")
 end)
 
 createButton(info, "Print username", function()
@@ -2233,6 +2308,7 @@ local function cleanup()
     movementInputConnection:Disconnect()
     noclipConnection:Disconnect()
     infiniteJumpConnection:Disconnect()
+    menuInputConnection:Disconnect()
     RunService:UnbindFromRenderStep("ParrotHubAimbot")
     MovementConfig.InfiniteJumpEnabled = false
     MovementConfig.FlyEnabled = false
@@ -2266,4 +2342,4 @@ TweenService:Create(
     {Size = UDim2.fromOffset(550, 390)}
 ):Play()
 
-print("[PARROTHUB] ParrotHub v4.4 loaded!")
+print("[PARROTHUB] ParrotHub v4.5 loaded!")
